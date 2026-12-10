@@ -1,0 +1,1757 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BLOCK PULSE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-a: #0f172a;
+      --bg-b: #1e293b;
+      --board-bg: rgba(15, 23, 42, 0.88);
+      --accent: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(160deg, var(--bg-a), var(--bg-b));
+      color: #f8fafc;
+    }
+
+    .font-display {
+      font-family: 'Fredoka', 'Inter', sans-serif;
+    }
+
+    #particles-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100dvh;
+      max-width: 560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 12px;
+      gap: 8px;
+    }
+
+    .arcade-btn {
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .arcade-btn:active {
+      transform: translateY(2px) scale(0.98);
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      grid-template-rows: repeat(10, minmax(0, 1fr));
+      gap: 3px;
+      width: min(94vw, 56dvh, 470px);
+      aspect-ratio: 1 / 1;
+      padding: 6px;
+      border-radius: 18px;
+      background: var(--board-bg);
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.45), 0 14px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .board-cell {
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(11px, 2.4vw, 16px);
+      font-weight: 800;
+      position: relative;
+      transition: background-color 0.12s ease, transform 0.12s ease;
+    }
+
+    .board-cell.preview-ok {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: rgba(125, 211, 252, 0.85);
+    }
+
+    .board-cell.preview-bad {
+      background: rgba(244, 63, 94, 0.25);
+      border-color: rgba(251, 113, 133, 0.7);
+    }
+
+    .board-cell.line-hint {
+      box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0.9);
+    }
+
+    @keyframes blockPopBlast {
+      0% { transform: scale(1); filter: brightness(1); }
+      45% { transform: scale(1.24); filter: brightness(1.85); }
+      100% { transform: scale(0.2); opacity: 0; filter: brightness(2.2); }
+    }
+
+    @keyframes blockDropIn {
+      0% { transform: translateY(-10px) scale(0.92); opacity: 0.7; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    .cell-blast {
+      animation: blockPopBlast 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      z-index: 15;
+    }
+
+    .cell-drop {
+      animation: blockDropIn 0.2s ease-out;
+    }
+
+    .tray-slot {
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      min-height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .tray-slot.selected {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+    }
+
+    .floating-piece {
+      position: fixed;
+      pointer-events: none;
+      z-index: 60;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.55));
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 460px;
+      max-height: 86dvh;
+      overflow-y: auto;
+      background: #0f172a;
+      border: 1.5px solid rgba(255, 255, 255, 0.15);
+      border-radius: 24px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="particles-canvas"></canvas>
+
+  <div class="app-shell">
+    <!-- MENÚ PRINCIPAL -->
+    <section id="screen-menu" class="flex-1 flex flex-col justify-between gap-2 overflow-y-auto py-1">
+      <!-- Barra Superior: Perfil + Copa/Puntos + Monedas/Sonido -->
+      <div class="flex items-center justify-between gap-2 bg-slate-900/80 border border-white/15 rounded-2xl px-3 py-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <button id="btn-open-profile" type="button" class="flex items-center gap-2 text-left min-w-0 arcade-btn">
+            <span id="menu-avatar" class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-lg shrink-0">😎</span>
+            <div class="min-w-0">
+              <div id="menu-player-name" class="text-xs font-extrabold text-white truncate">Jugador</div>
+              <div id="menu-player-code" class="text-[10px] font-bold text-slate-400">BP-1001</div>
+            </div>
+          </button>
+
+          <button id="btn-open-ranking" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 text-xs font-extrabold arcade-btn shrink-0">
+            <span>🏆</span>
+            <span id="menu-trophy-points">0</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/35 text-xs font-extrabold text-amber-300">
+            🪙 <span id="menu-coins">80</span>
+          </div>
+          <button id="btn-toggle-sound-menu" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs arcade-btn" aria-label="Sonido">🔊</button>
+        </div>
+      </div>
+
+      <!-- Título -->
+      <div class="text-center pt-1">
+        <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-cyan-200 to-amber-300">
+          BLOCK PULSE
+        </h1>
+        <p id="menu-league-badge" class="text-xs font-bold text-sky-300 mt-0.5">Mundo 1 · Clásico Pixel</p>
+      </div>
+
+      <!-- Recuadro Central del Mundo (abre camino de mundos y amigos) -->
+      <div id="btn-world-path" role="button" tabindex="0" class="bg-slate-900/85 border border-white/15 hover:border-sky-400/50 rounded-3xl p-4 cursor-pointer transition shadow-lg">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div>
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">Camino de Mundos</div>
+            <div id="menu-world-title" class="font-display text-xl font-bold text-white">1. Clásico Pixel</div>
+          </div>
+          <div class="text-right">
+            <div id="menu-world-range" class="text-xs font-extrabold text-amber-300">0 / 500 pts</div>
+            <div class="text-[10px] text-slate-400">Toca para ver camino</div>
+          </div>
+        </div>
+
+        <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden border border-white/10">
+          <div id="menu-world-bar" class="h-full bg-gradient-to-r from-sky-400 via-cyan-300 to-amber-300 transition-all duration-300" style="width: 0%;"></div>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] text-slate-300 mt-2.5">
+          <span id="menu-unlocked-summary">Mundos desbloqueados: 1 / 10</span>
+          <span id="menu-best-summary">Récord: 0 pts</span>
+        </div>
+      </div>
+
+      <!-- Botones Principales de Juego -->
+      <div class="grid grid-cols-1 gap-2.5">
+        <button id="btn-play-classic" type="button" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-cyan-500 text-slate-950 font-display text-lg font-bold shadow-lg shadow-sky-500/25 arcade-btn flex items-center justify-between">
+          <span id="btn-classic-label">▶ JUGAR CLÁSICO</span>
+          <span id="btn-classic-sub" class="text-xs font-extrabold bg-slate-950/20 px-2.5 py-1 rounded-xl">Mundo 1</span>
+        </button>
+
+        <button id="btn-play-blitz" type="button" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-display text-base font-bold shadow-lg shadow-amber-500/20 arcade-btn flex items-center justify-between">
+          <span>⚡ MODO BLITZ (2:00)</span>
+          <span class="text-xs font-extrabold bg-slate-950/20 px-2.5 py-1 rounded-xl">+4s por línea</span>
+        </button>
+      </div>
+
+      <!-- 3 Botones Inferiores: Tienda, Retos, Mundos -->
+      <div class="grid grid-cols-3 gap-2">
+        <button id="btn-open-shop" type="button" class="py-3 px-2 rounded-2xl bg-slate-900/85 border border-white/15 hover:border-amber-400/50 text-center arcade-btn">
+          <div class="text-lg">🛒</div>
+          <div class="text-xs font-extrabold text-white mt-0.5">Tienda</div>
+        </button>
+
+        <button id="btn-open-challenges" type="button" class="py-3 px-2 rounded-2xl bg-slate-900/85 border border-white/15 hover:border-emerald-400/50 text-center arcade-btn">
+          <div class="text-lg">🎯</div>
+          <div class="text-xs font-extrabold text-white mt-0.5">Retos</div>
+        </button>
+
+        <button id="btn-open-worlds" type="button" class="py-3 px-2 rounded-2xl bg-slate-900/85 border border-white/15 hover:border-sky-400/50 text-center arcade-btn">
+          <div class="text-lg">🌍</div>
+          <div class="text-xs font-extrabold text-white mt-0.5">Mundos</div>
+        </button>
+      </div>
+    </section>
+
+    <!-- PANTALLA DE PARTIDA -->
+    <section id="screen-game" class="hidden flex-1 flex flex-col justify-between gap-1.5 overflow-hidden">
+      <!-- HUD Superior -->
+      <div class="flex items-center justify-between gap-2 bg-slate-900/90 border border-white/15 rounded-2xl px-2.5 py-1.5 shrink-0">
+        <button id="btn-back-menu" type="button" class="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold arcade-btn">
+          ← Menú
+        </button>
+
+        <div class="text-center leading-tight">
+          <div id="hud-mode-label" class="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">Mundo 1 · Clásico Pixel</div>
+          <div class="flex items-baseline justify-center gap-2">
+            <span id="hud-score" class="font-display text-xl font-bold text-white">0</span>
+            <span id="hud-combo" class="text-xs font-extrabold text-amber-300"></span>
+            <span id="hud-blitz-timer" class="hidden text-xs font-extrabold text-cyan-300">120s</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <div class="px-2 py-1 rounded-xl bg-amber-500/20 border border-amber-400/30 text-xs font-bold text-amber-300">
+            🪙 <span id="hud-coins">80</span>
+          </div>
+          <button id="btn-toggle-sound-game" type="button" class="p-1.5 rounded-xl bg-white/10 text-xs arcade-btn" aria-label="Sonido">🔊</button>
+        </div>
+      </div>
+
+      <!-- Misión Relámpago y Barra Pulse -->
+      <div class="grid grid-cols-2 gap-2 shrink-0">
+        <div class="bg-slate-900/85 border border-white/10 rounded-2xl px-2.5 py-1 flex items-center justify-between gap-1.5">
+          <div id="hud-mission-text" class="text-[11px] font-bold text-white truncate">🎯 Rompe 12 bloques</div>
+          <div id="hud-mission-sub" class="text-[10px] font-bold text-amber-300 shrink-0">5t · +10🪙</div>
+        </div>
+
+        <div class="bg-slate-900/85 border border-white/10 rounded-2xl px-2.5 py-1 flex flex-col justify-center">
+          <div class="flex items-center justify-between text-[10px] font-extrabold text-amber-300 mb-0.5">
+            <span>⚡ PULSE</span>
+            <span id="hud-overdrive-label">0%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="hud-overdrive-bar" class="h-full bg-gradient-to-r from-amber-400 to-fuchsia-400 transition-all duration-200" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tablero 10x10 -->
+      <div id="board-wrapper" class="flex-1 flex items-center justify-center min-h-0">
+        <div id="board-grid" class="board-grid"></div>
+      </div>
+
+      <!-- Controles y Bandeja de Piezas -->
+      <div class="flex flex-col gap-1.5 bg-slate-900/90 border border-white/15 rounded-3xl p-2 shrink-0">
+        <div class="flex items-center justify-between gap-2 px-1">
+          <button id="btn-rotate-piece" type="button" class="px-2.5 py-1 rounded-xl bg-sky-500/20 border border-sky-400/40 text-xs font-extrabold text-sky-200 hover:bg-sky-500/30 arcade-btn">
+            🔄 Girar (<span id="hud-rotations">2</span>)
+          </button>
+          <button id="btn-use-magnet" type="button" class="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/40 text-xs font-extrabold text-amber-200 hover:bg-amber-500/30 arcade-btn">
+            🧲 Imán (<span id="hud-magnet-count">0</span>)
+          </button>
+          <div class="flex items-center gap-1 text-[11px] text-slate-300">
+            <span>Próx:</span>
+            <div id="next-queue" class="flex items-center gap-1"></div>
+          </div>
+        </div>
+
+        <div id="tray-container" class="grid grid-cols-3 gap-2 min-h-[78px]"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Pieza Flotante al Arrastrar -->
+  <div id="floating-piece" class="floating-piece hidden"></div>
+
+  <!-- Notificación Toast -->
+  <div id="toast-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[90] px-4 py-2 rounded-2xl bg-slate-900/95 border border-sky-400/50 text-xs font-extrabold text-white shadow-xl pointer-events-none"></div>
+
+  <!-- MODAL GENÉRICO -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div id="modal-card" class="modal-card">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h2 id="modal-title" class="font-display text-lg font-bold text-white">Título</h2>
+        <button id="btn-close-modal" type="button" class="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold">✕</button>
+      </div>
+      <div id="modal-body" class="space-y-3 text-sm text-slate-200"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'block_pulse_save_v3';
+
+    const WORLDS = [
+      { id: 1, name: 'Clásico Pixel', icon: '👾', min: 0, max: 500, mult: 1.0, armorChance: 0, bgA: '#0f172a', bgB: '#1e293b', accent: '#38bdf8', palette: ['#38bdf8', '#22c55e', '#f59e0b', '#a855f7'] },
+      { id: 2, name: 'Dulce Pastel', icon: '🍩', min: 500, max: 1200, mult: 1.05, armorChance: 0, bgA: '#2a1228', bgB: '#4a1d42', accent: '#f472b6', palette: ['#f472b6', '#fb7185', '#c084fc', '#fbbf24'] },
+      { id: 3, name: 'Bosque Vivo', icon: '🌲', min: 1200, max: 2200, mult: 1.1, armorChance: 0.1, bgA: '#0b221a', bgB: '#14382b', accent: '#4ade80', palette: ['#22c55e', '#84cc16', '#eab308', '#14b8a6'] },
+      { id: 4, name: 'Noche Neón', icon: '🌃', min: 2200, max: 3500, mult: 1.15, armorChance: 0.15, bgA: '#090d24', bgB: '#171b46', accent: '#22d3ee', palette: ['#22d3ee', '#e879f9', '#60a5fa', '#facc15'] },
+      { id: 5, name: 'Océano Coral', icon: '🪸', min: 3500, max: 5200, mult: 1.2, armorChance: 0.2, bgA: '#082032', bgB: '#0f3b57', accent: '#2dd4bf', palette: ['#06b6d4', '#2dd4bf', '#fb923c', '#38bdf8'] },
+      { id: 6, name: 'Retro 8-Bit', icon: '🕹️', min: 5200, max: 7300, mult: 1.25, armorChance: 0.25, bgA: '#1d1135', bgB: '#331c52', accent: '#facc15', palette: ['#facc15', '#f43f5e', '#38bdf8', '#4ade80'] },
+      { id: 7, name: 'Desierto Áureo', icon: '🏜️', min: 7300, max: 9800, mult: 1.3, armorChance: 0.3, bgA: '#2b1b0e', bgB: '#4a2e16', accent: '#fbbf24', palette: ['#f59e0b', '#ea580c', '#eab308', '#f97316'] },
+      { id: 8, name: 'Volcán Magma', icon: '🌋', min: 9800, max: 12800, mult: 1.35, armorChance: 0.35, bgA: '#260b0b', bgB: '#471212', accent: '#fb7185', palette: ['#ef4444', '#f97316', '#facc15', '#e11d48'] },
+      { id: 9, name: 'Ártico Glacial', icon: '❄️', min: 12800, max: 16500, mult: 1.45, armorChance: 0.4, bgA: '#0b1d2e', bgB: '#163652', accent: '#7dd3fc', palette: ['#7dd3fc', '#38bdf8', '#a5f3fc', '#818cf8'] },
+      { id: 10, name: 'Cósmico Dorado', icon: '🌌', min: 16500, max: 21000, mult: 1.6, armorChance: 0.42, bgA: '#120826', bgB: '#26114d', accent: '#fde047', palette: ['#fde047', '#c084fc', '#38bdf8', '#f472b6'] }
+    ];
+
+    const SHOP_ITEMS = [
+      { id: 'bomb', name: 'Bomba 3×3', icon: '💣', price: 45, maxStock: 3, desc: 'Explota un área 3×3 y aplica gravedad local.' },
+      { id: 'magnet', name: 'Bloque Imán', icon: '🧲', price: 55, maxStock: 3, desc: 'Compacta piezas del tablero para cerrar líneas.' },
+      { id: 'drill_h', name: 'Taladro Fila', icon: '↔️', price: 70, maxStock: 2, desc: 'Limpia una fila horizontal completa.' },
+      { id: 'dynamite', name: 'Dinamita 5×5', icon: '🧨', price: 95, maxStock: 2, desc: 'Gran explosión 5×5 con caída en cadena.' },
+      { id: 'lightning', name: 'Rayo Estelar', icon: '⚡', price: 125, maxStock: 2, desc: 'Dispara rayos en 8 direcciones.' }
+    ];
+
+    const PIECE_SHAPES = [
+      [[1]],
+      [[1, 1]],
+      [[1], [1]],
+      [[1, 1, 1]],
+      [[1], [1], [1]],
+      [[1, 1], [1, 0]],
+      [[1, 1], [1, 1]],
+      [[1, 1, 1], [0, 1, 0]],
+      [[1, 1, 0], [0, 1, 1]],
+      [[0, 1, 1], [1, 1, 0]],
+      [[1, 0, 0], [1, 1, 1]]
+    ];
+
+    const FRIENDS_MOCK = [
+      { code: 'BP-4821', name: 'Valen', avatar: '🦊', score: 3850 },
+      { code: 'BP-7390', name: 'Sofi', avatar: '🐱', score: 8600 },
+      { code: 'BP-9104', name: 'Tomi', avatar: '🤖', score: 17200 }
+    ];
+
+    function createDefaultSave() {
+      return {
+        code: 'BP-' + Math.floor(1000 + Math.random() * 9000),
+        name: 'Jugador',
+        avatar: '😎',
+        coins: 80,
+        bestScore: 0,
+        unlockedWorld: 1,
+        selectedSkinWorld: 1,
+        soundEnabled: true,
+        inventory: { bomb: 1, magnet: 1, drill_h: 0, dynamite: 0, lightning: 0 },
+        friendCodes: ['BP-4821', 'BP-7390'],
+        challenges: [
+          { id: 'c1', title: 'Rompe 40 bloques en total', progress: 0, target: 40, reward: 20, claimed: false },
+          { id: 'c2', title: 'Completa 6 líneas en partidas', progress: 0, target: 6, reward: 25, claimed: false },
+          { id: 'c3', title: 'Alcanza 600 puntos en Clásico', progress: 0, target: 600, reward: 30, claimed: false }
+        ],
+        activeClassicRun: null
+      };
+    }
+
+    let saveData = loadSave();
+
+    function loadSave() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultSave();
+        const parsed = JSON.parse(raw);
+        return { ...createDefaultSave(), ...parsed, inventory: { ...createDefaultSave().inventory, ...(parsed.inventory || {}) } };
+      } catch (e) {
+        return createDefaultSave();
+      }
+    }
+
+    function persistSave() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+      } catch (e) {}
+    }
+
+    // Audio simple con Web Audio API
+    let audioCtx = null;
+    function playTone(freq = 440, duration = 0.08, type = 'sine') {
+      if (!saveData.soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function getWorldByScore(score) {
+      let current = WORLDS[0];
+      for (const w of WORLDS) {
+        if (score >= w.min) current = w;
+      }
+      return current;
+    }
+
+    function getVisualWorld() {
+      if (game && game.active) {
+        return getWorldByScore(game.score);
+      }
+      const skinId = saveData.selectedSkinWorld || saveData.unlockedWorld || 1;
+      return WORLDS.find((w) => w.id === skinId) || WORLDS[0];
+    }
+
+    function applyWorldTheme() {
+      const w = getVisualWorld();
+      document.documentElement.style.setProperty('--bg-a', w.bgA);
+      document.documentElement.style.setProperty('--bg-b', w.bgB);
+      document.documentElement.style.setProperty('--accent', w.accent);
+    }
+
+    let game = {
+      active: false,
+      mode: 'classic',
+      score: 0,
+      combo: 0,
+      overdriveCharge: 0,
+      overdriveTurns: 0,
+      rotationsLeft: 2,
+      blitzSeconds: 120,
+      worldIndex: 1,
+      board: [],
+      tray: [null, null, null],
+      nextQueue: [],
+      selectedTrayIdx: null,
+      mission: null,
+      chainBusy: false
+    };
+
+    let blitzInterval = null;
+    let dragState = null;
+
+    function createEmptyBoard() {
+      return Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => null));
+    }
+
+    function generateMission() {
+      const targets = [10, 14, 18];
+      const target = targets[Math.floor(Math.random() * targets.length)];
+      return { target, progress: 0, turnsLeft: 5, rewardCoins: 10, text: `🎯 Rompe ${target} bloques` };
+    }
+
+    function generatePiece(worldObj = WORLDS[0]) {
+      const shape = PIECE_SHAPES[Math.floor(Math.random() * PIECE_SHAPES.length)].map((r) => [...r]);
+      const color = worldObj.palette[Math.floor(Math.random() * worldObj.palette.length)];
+      const specials = ['none', 'none', 'none', 'bomb', 'dynamite', 'drill_h', 'lightning'];
+      const special = Math.random() < 0.25 ? specials[Math.floor(Math.random() * specials.length)] : 'none';
+      const armored = Math.random() < worldObj.armorChance;
+      return { shape, color, special, armored };
+    }
+
+    function refillTrayIfNeeded() {
+      const w = getWorldByScore(game.score);
+      if (game.tray.every((p) => p === null)) {
+        if (game.nextQueue.length === 3) {
+          game.tray = game.nextQueue;
+        } else {
+          game.tray = [generatePiece(w), generatePiece(w), generatePiece(w)];
+        }
+        game.nextQueue = [generatePiece(w), generatePiece(w), generatePiece(w)];
+        game.selectedTrayIdx = null;
+      }
+    }
+
+    function startNewGame(mode = 'classic', resumeSaved = false) {
+      clearInterval(blitzInterval);
+      applyWorldTheme();
+
+      if (mode === 'classic' && resumeSaved && saveData.activeClassicRun) {
+        const snap = saveData.activeClassicRun;
+        game = {
+          ...game,
+          active: true,
+          mode: 'classic',
+          score: snap.score || 0,
+          combo: snap.combo || 0,
+          overdriveCharge: snap.overdriveCharge || 0,
+          overdriveTurns: snap.overdriveTurns || 0,
+          rotationsLeft: snap.rotationsLeft ?? 2,
+          worldIndex: getWorldByScore(snap.score || 0).id,
+          board: snap.board || createEmptyBoard(),
+          tray: snap.tray || [generatePiece(), generatePiece(), generatePiece()],
+          nextQueue: snap.nextQueue || [generatePiece(), generatePiece(), generatePiece()],
+          selectedTrayIdx: null,
+          mission: snap.mission || generateMission(),
+          chainBusy: false
+        };
+      } else {
+        const w = WORLDS[0];
+        game = {
+          active: true,
+          mode,
+          score: 0,
+          combo: 0,
+          overdriveCharge: 0,
+          overdriveTurns: 0,
+          rotationsLeft: 2,
+          blitzSeconds: 120,
+          worldIndex: w.id,
+          board: createEmptyBoard(),
+          tray: [generatePiece(w), generatePiece(w), generatePiece(w)],
+          nextQueue: [generatePiece(w), generatePiece(w), generatePiece(w)],
+          selectedTrayIdx: null,
+          mission: generateMission(),
+          chainBusy: false
+        };
+      }
+
+      if (mode === 'blitz') {
+        blitzInterval = setInterval(() => {
+          if (!game.active || game.chainBusy) return;
+          game.blitzSeconds -= 1;
+          updateHud();
+          if (game.blitzSeconds <= 0) {
+            finishGame('¡Tiempo terminado!');
+          }
+        }, 1000);
+      }
+
+      showScreen('game');
+      renderAllGame();
+      saveSnapshot();
+    }
+
+    function saveSnapshot() {
+      if (!game.active || game.mode !== 'classic') return;
+      saveData.activeClassicRun = {
+        score: game.score,
+        combo: game.combo,
+        overdriveCharge: game.overdriveCharge,
+        overdriveTurns: game.overdriveTurns,
+        rotationsLeft: game.rotationsLeft,
+        board: game.board,
+        tray: game.tray,
+        nextQueue: game.nextQueue,
+        mission: game.mission
+      };
+      persistSave();
+    }
+
+    function canPlacePiece(piece, r0, c0) {
+      if (!piece) return false;
+      for (let r = 0; r < piece.shape.length; r++) {
+        for (let c = 0; c < piece.shape[r].length; c++) {
+          if (!piece.shape[r][c]) continue;
+          const br = r0 + r;
+          const bc = c0 + c;
+          if (br < 0 || br >= 10 || bc < 0 || bc >= 10) return false;
+          if (game.board[br][bc] !== null) return false;
+        }
+      }
+      return true;
+    }
+
+    function hasAnyValidMove() {
+      for (const piece of game.tray) {
+        if (!piece) continue;
+        for (let r = 0; r < 10; r++) {
+          for (let c = 0; c < 10; c++) {
+            if (canPlacePiece(piece, r, c)) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    async function placePieceAt(trayIdx, r0, c0) {
+      if (game.chainBusy) return;
+      const piece = game.tray[trayIdx];
+      if (!piece || !canPlacePiece(piece, r0, c0)) return;
+
+      game.chainBusy = true;
+      playTone(360, 0.07, 'triangle');
+
+      const w = getWorldByScore(game.score);
+      const mult = w.mult * (game.overdriveTurns > 0 ? 2 : 1);
+      let placedCells = 0;
+      const triggeredSpecials = [];
+
+      for (let r = 0; r < piece.shape.length; r++) {
+        for (let c = 0; c < piece.shape[r].length; c++) {
+          if (!piece.shape[r][c]) continue;
+          const br = r0 + r;
+          const bc = c0 + c;
+          placedCells++;
+          // Los bloques especiales se guardan en la casilla y solo se activan al completar una fila o columna
+          const cellSpecial = (r === 0 && c === 0 && piece.special !== 'none') ? piece.special : 'none';
+          game.board[br][bc] = {
+            color: piece.color,
+            special: cellSpecial,
+            armored: piece.armored ? 1 : 0,
+            coin: Math.random() < 0.08,
+            justPlaced: true
+          };
+        }
+      }
+
+      game.tray[trayIdx] = null;
+      game.selectedTrayIdx = null;
+      game.score += Math.round(placedCells * 8 * mult);
+      addChallengeProgress('c3', game.score, true);
+      renderBoard();
+      renderTray();
+      updateHud();
+
+      await delay(140);
+      // Solo se disparan efectos especiales si una fila o columna completa los incluye
+      await resolveLinesAndChain([], mult);
+
+      if (game.overdriveTurns > 0) {
+        game.overdriveTurns = Math.max(0, game.overdriveTurns - 1);
+      }
+
+      refillTrayIfNeeded();
+      renderTray();
+      renderNextQueue();
+      updateHud();
+      checkWorldUnlock();
+      saveSnapshot();
+
+      game.chainBusy = false;
+
+      if (!hasAnyValidMove() && game.tray.some((p) => p !== null)) {
+        finishGame('¡Sin movimientos disponibles!');
+      }
+    }
+
+    async function resolveLinesAndChain(initialSpecials, mult) {
+      let totalBroken = 0;
+      let linesClearedThisTurn = 0;
+      let queueSpecials = [...initialSpecials];
+
+      while (true) {
+        const fullRows = [];
+        const fullCols = [];
+        for (let r = 0; r < 10; r++) {
+          if (game.board[r].every((cell) => cell !== null)) fullRows.push(r);
+        }
+        for (let c = 0; c < 10; c++) {
+          let full = true;
+          for (let r = 0; r < 10; r++) {
+            if (game.board[r][c] === null) { full = false; break; }
+          }
+          if (full) fullCols.push(c);
+        }
+
+        const targets = new Set();
+        for (const r of fullRows) {
+          for (let c = 0; c < 10; c++) {
+            const key = `${r},${c}`;
+            targets.add(key);
+            const cell = game.board[r][c];
+            if (cell && cell.special !== 'none') {
+              queueSpecials.push({ r, c, special: cell.special });
+              cell.special = 'none';
+            }
+          }
+        }
+        for (const c of fullCols) {
+          for (let r = 0; r < 10; r++) {
+            const key = `${r},${c}`;
+            targets.add(key);
+            const cell = game.board[r][c];
+            if (cell && cell.special !== 'none') {
+              queueSpecials.push({ r, c, special: cell.special });
+              cell.special = 'none';
+            }
+          }
+        }
+
+        const turnLines = fullRows.length + fullCols.length;
+        if (turnLines > 0) {
+          linesClearedThisTurn += turnLines;
+          game.combo += 1;
+          addChallengeProgress('c2', turnLines, false);
+          if (game.mode === 'blitz') {
+            game.blitzSeconds += turnLines * 4;
+          }
+          game.overdriveCharge = Math.min(100, game.overdriveCharge + turnLines * 25);
+          if (game.overdriveCharge >= 100 && game.overdriveTurns === 0) {
+            game.overdriveCharge = 0;
+            game.overdriveTurns = 3;
+            showToast('⚡ ¡PULSE OVERDRIVE x2 por 3 turnos!');
+          }
+        }
+
+        if (targets.size > 0) {
+          const blastList = Array.from(targets).map((k) => {
+            const [r, c] = k.split(',').map(Number);
+            return { r, c, forceBreak: false };
+          });
+          triggerBlastAnimation(blastList);
+          await delay(130);
+          const broken = damageCells(blastList);
+          totalBroken += broken;
+          game.score += Math.round((turnLines * 80 * Math.max(1, game.combo) + broken * 5) * mult);
+          playTone(520 + Math.min(400, game.combo * 60), 0.12, 'sawtooth');
+          renderBoard();
+          updateHud();
+          await delay(140);
+        }
+
+        // Procesar efectos especiales paso a paso en cadena cuando fueron incluidos en una línea completada
+        if (queueSpecials.length > 0) {
+          const sp = queueSpecials.shift();
+          const area = getSpecialArea(sp.r, sp.c, sp.special);
+          showToast(`${specialIcon(sp.special)} ¡Activación en cadena!`);
+          playTone(680, 0.14, 'square');
+
+          const extraSpecs = [];
+          for (const pt of area) {
+            const cell = game.board[pt.r]?.[pt.c];
+            if (cell && cell.special !== 'none' && !(pt.r === sp.r && pt.c === sp.c)) {
+              extraSpecs.push({ r: pt.r, c: pt.c, special: cell.special });
+              cell.special = 'none';
+            }
+          }
+
+          const areaItems = area.map((pt) => ({ ...pt, forceBreak: true }));
+          triggerBlastAnimation(areaItems);
+          await delay(140);
+          const broken = damageCells(areaItems);
+          totalBroken += broken;
+          game.score += Math.round(broken * 8 * mult);
+          applyLocalGravity(sp.c, sp.special === 'dynamite' ? 2 : 1);
+          renderBoard();
+          updateHud();
+          await delay(180);
+
+          if (extraSpecs.length > 0) {
+            queueSpecials.unshift(...extraSpecs);
+          }
+          continue;
+        }
+
+        break;
+      }
+
+      if (linesClearedThisTurn === 0 && initialSpecials.length === 0) {
+        game.combo = 0;
+      }
+
+      if (totalBroken > 0) {
+        addChallengeProgress('c1', totalBroken, false);
+        if (game.mission) {
+          game.mission.progress += totalBroken;
+          game.mission.turnsLeft -= 1;
+          if (game.mission.progress >= game.mission.target) {
+            saveData.coins += game.mission.rewardCoins;
+            showToast(`🎯 Misión cumplida: +${game.mission.rewardCoins} 🪙`);
+            game.mission = generateMission();
+          } else if (game.mission.turnsLeft <= 0) {
+            game.mission = generateMission();
+          }
+        }
+      }
+    }
+
+    function damageCells(items) {
+      let broken = 0;
+      for (const item of items) {
+        const cell = game.board[item.r]?.[item.c];
+        if (!cell) continue;
+        if (!item.forceBreak && cell.armored > 0) {
+          cell.armored -= 1;
+        } else {
+          if (cell.coin) {
+            saveData.coins += 2;
+          }
+          game.board[item.r][item.c] = null;
+          broken++;
+        }
+      }
+      return broken;
+    }
+
+    function applyLocalGravity(centerCol, radius) {
+      const startC = Math.max(0, centerCol - radius);
+      const endC = Math.min(9, centerCol + radius);
+      for (let c = startC; c <= endC; c++) {
+        let writeR = 9;
+        for (let r = 9; r >= 0; r--) {
+          if (game.board[r][c] !== null) {
+            if (writeR !== r) {
+              game.board[writeR][c] = game.board[r][c];
+              game.board[r][c] = null;
+            }
+            writeR--;
+          }
+        }
+      }
+    }
+
+    function getSpecialArea(r, c, type) {
+      const pts = [];
+      if (type === 'bomb') {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (r + dr >= 0 && r + dr < 10 && c + dc >= 0 && c + dc < 10) pts.push({ r: r + dr, c: c + dc });
+          }
+        }
+      } else if (type === 'dynamite') {
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            if (r + dr >= 0 && r + dr < 10 && c + dc >= 0 && c + dc < 10) pts.push({ r: r + dr, c: c + dc });
+          }
+        }
+      } else if (type === 'drill_h') {
+        for (let dc = 0; dc < 10; dc++) pts.push({ r, c: dc });
+      } else if (type === 'lightning') {
+        for (let i = 0; i < 10; i++) {
+          pts.push({ r, c: i });
+          pts.push({ r: i, c });
+          const d1r = r - 4 + i;
+          const d1c = c - 4 + i;
+          if (d1r >= 0 && d1r < 10 && d1c >= 0 && d1c < 10) pts.push({ r: d1r, c: d1c });
+          const d2r = r - 4 + i;
+          const d2c = c + 4 - i;
+          if (d2r >= 0 && d2r < 10 && d2c >= 0 && d2c < 10) pts.push({ r: d2r, c: d2c });
+        }
+      }
+      return pts;
+    }
+
+    function specialIcon(sp) {
+      if (sp === 'bomb') return '💣';
+      if (sp === 'dynamite') return '🧨';
+      if (sp === 'drill_h') return '↔️';
+      if (sp === 'lightning') return '⚡';
+      return '';
+    }
+
+    function checkWorldUnlock() {
+      const w = getWorldByScore(game.score);
+      if (w.id > saveData.unlockedWorld) {
+        saveData.unlockedWorld = w.id;
+        saveData.selectedSkinWorld = w.id;
+        saveData.coins += 25;
+        if (game.score > saveData.bestScore) {
+          saveData.bestScore = game.score;
+        }
+        applyWorldTheme();
+        persistSave();
+        openModal(`🌍 ¡Mundo ${w.id} Desbloqueado!`, `
+          <div class="text-center space-y-2">
+            <div class="text-4xl">${w.icon}</div>
+            <div class="font-display text-xl font-bold text-white">${w.name}</div>
+            <p class="text-xs text-slate-300">Ganaste <span class="text-amber-300 font-extrabold">+25 🪙</span> y tu progreso quedó guardado.</p>
+            <div class="grid grid-cols-2 gap-2 pt-2">
+              <button id="btn-next-world" type="button" class="py-2.5 px-3 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-xs">Pasar al siguiente mundo</button>
+              <button id="btn-return-menu-world" type="button" class="py-2.5 px-3 rounded-xl bg-white/15 text-white font-extrabold text-xs">Volver al menú</button>
+            </div>
+          </div>
+        `);
+        setTimeout(() => {
+          document.getElementById('btn-next-world')?.addEventListener('click', () => {
+            const keepScore = game.score;
+            const keepCombo = game.combo;
+            const keepOverdriveCharge = game.overdriveCharge;
+            const keepOverdriveTurns = game.overdriveTurns;
+            const keepRotations = game.rotationsLeft;
+            const keepMission = game.mission;
+
+            game.worldIndex = w.id;
+            game.board = createEmptyBoard();
+            game.tray = [generatePiece(w), generatePiece(w), generatePiece(w)];
+            game.nextQueue = [generatePiece(w), generatePiece(w), generatePiece(w)];
+            game.selectedTrayIdx = null;
+            game.score = keepScore;
+            game.combo = keepCombo;
+            game.overdriveCharge = keepOverdriveCharge;
+            game.overdriveTurns = keepOverdriveTurns;
+            game.rotationsLeft = keepRotations;
+            game.mission = keepMission;
+
+            closeModal();
+            renderAllGame();
+            saveSnapshot();
+            showToast(`¡Bienvenido a ${w.name}!`);
+          });
+          document.getElementById('btn-return-menu-world')?.addEventListener('click', () => {
+            saveSnapshot();
+            clearInterval(blitzInterval);
+            game.active = false;
+            closeModal();
+            showScreen('menu');
+            renderMenu();
+          });
+        }, 20);
+      }
+      if (game.score > saveData.bestScore) {
+        saveData.bestScore = game.score;
+        persistSave();
+      }
+    }
+
+    function finishGame(reason) {
+      clearInterval(blitzInterval);
+      game.active = false;
+      if (game.mode === 'classic') {
+        saveData.activeClassicRun = null;
+      }
+      if (game.score > saveData.bestScore) {
+        saveData.bestScore = game.score;
+      }
+      const reward = Math.max(5, Math.floor(game.score / 120));
+      saveData.coins += reward;
+      persistSave();
+      applyWorldTheme();
+
+      openModal('Fin de la Partida', `
+        <div class="text-center space-y-2">
+          <div class="text-xs font-bold text-amber-300">${reason}</div>
+          <div class="font-display text-3xl font-bold text-white">${game.score.toLocaleString()} pts</div>
+          <div class="text-xs text-emerald-300 font-extrabold">Recompensa: +${reward} 🪙</div>
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            <button id="btn-retry-game" type="button" class="py-2.5 px-3 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-xs">Jugar de Nuevo</button>
+            <button id="btn-go-menu-end" type="button" class="py-2.5 px-3 rounded-xl bg-white/15 text-white font-extrabold text-xs">Ir al Menú</button>
+          </div>
+        </div>
+      `);
+
+      setTimeout(() => {
+        document.getElementById('btn-retry-game')?.addEventListener('click', () => {
+          closeModal();
+          startNewGame(game.mode, false);
+        });
+        document.getElementById('btn-go-menu-end')?.addEventListener('click', () => {
+          closeModal();
+          showScreen('menu');
+          renderMenu();
+        });
+      }, 20);
+    }
+
+    function addChallengeProgress(id, amount, absolute) {
+      const ch = saveData.challenges.find((item) => item.id === id);
+      if (!ch || ch.claimed) return;
+      ch.progress = absolute ? Math.max(ch.progress, amount) : ch.progress + amount;
+      persistSave();
+    }
+
+    function rotateSelectedPiece() {
+      if (game.selectedTrayIdx === null) {
+        const firstIdx = game.tray.findIndex((p) => p !== null);
+        if (firstIdx === -1) return;
+        game.selectedTrayIdx = firstIdx;
+      }
+      const piece = game.tray[game.selectedTrayIdx];
+      if (!piece) return;
+      if (game.rotationsLeft <= 0) {
+        showToast('Sin rotaciones disponibles en esta partida');
+        return;
+      }
+      const rows = piece.shape.length;
+      const cols = piece.shape[0].length;
+      const rotated = Array.from({ length: cols }, () => Array(rows).fill(0));
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          rotated[c][rows - 1 - r] = piece.shape[r][c];
+        }
+      }
+      piece.shape = rotated;
+      game.rotationsLeft -= 1;
+      playTone(500, 0.06, 'sine');
+      renderTray();
+      updateHud();
+    }
+
+    function useMagnetTool() {
+      if (game.chainBusy) return;
+      if ((saveData.inventory.magnet || 0) <= 0) {
+        showToast('No tenés Imanes en tu inventario');
+        return;
+      }
+      saveData.inventory.magnet -= 1;
+      for (let c = 0; c < 10; c++) {
+        let writeR = 9;
+        for (let r = 9; r >= 0; r--) {
+          if (game.board[r][c] !== null) {
+            if (writeR !== r) {
+              game.board[writeR][c] = game.board[r][c];
+              game.board[r][c] = null;
+            }
+            writeR--;
+          }
+        }
+      }
+      playTone(620, 0.12, 'triangle');
+      showToast('🧲 ¡Bloques compactados!');
+      persistSave();
+      renderBoard();
+      updateHud();
+    }
+
+    // Renderizado UI
+    function showScreen(name) {
+      document.getElementById('screen-menu').classList.toggle('hidden', name !== 'menu');
+      document.getElementById('screen-game').classList.toggle('hidden', name !== 'game');
+    }
+
+    function renderMenu() {
+      applyWorldTheme();
+      document.getElementById('menu-avatar').textContent = saveData.avatar;
+      document.getElementById('menu-player-name').textContent = saveData.name;
+      document.getElementById('menu-player-code').textContent = saveData.code;
+      document.getElementById('menu-trophy-points').textContent = saveData.bestScore.toLocaleString();
+      document.getElementById('menu-coins').textContent = saveData.coins.toLocaleString();
+
+      const soundIcon = saveData.soundEnabled ? '🔊' : '🔇';
+      document.getElementById('btn-toggle-sound-menu').textContent = soundIcon;
+      document.getElementById('btn-toggle-sound-game').textContent = soundIcon;
+
+      const currentW = WORLDS.find((w) => w.id === saveData.unlockedWorld) || WORLDS[0];
+      const span = Math.max(1, currentW.max - currentW.min);
+      const pct = Math.max(0, Math.min(100, ((saveData.bestScore - currentW.min) / span) * 100));
+
+      document.getElementById('menu-league-badge').textContent = `Mundo ${currentW.id} · ${currentW.name}`;
+      document.getElementById('menu-world-title').textContent = `${currentW.id}. ${currentW.name} ${currentW.icon}`;
+      document.getElementById('menu-world-range').textContent = `${saveData.bestScore.toLocaleString()} / ${currentW.max.toLocaleString()} pts`;
+      document.getElementById('menu-world-bar').style.width = `${pct}%`;
+      document.getElementById('menu-unlocked-summary').textContent = `Mundos desbloqueados: ${saveData.unlockedWorld} / 10`;
+      document.getElementById('menu-best-summary').textContent = `Récord: ${saveData.bestScore.toLocaleString()} pts`;
+
+      const hasRun = Boolean(saveData.activeClassicRun);
+      document.getElementById('btn-classic-label').textContent = hasRun ? '▶ CONTINUAR CLÁSICO' : '▶ JUGAR CLÁSICO';
+      document.getElementById('btn-classic-sub').textContent = hasRun
+        ? `${saveData.activeClassicRun.score.toLocaleString()} pts`
+        : `Mundo ${saveData.unlockedWorld}`;
+    }
+
+    function updateHud() {
+      const w = getWorldByScore(game.score);
+      document.getElementById('hud-mode-label').textContent = game.mode === 'blitz'
+        ? '⚡ MODO BLITZ'
+        : `Mundo ${w.id} · ${w.name}`;
+      document.getElementById('hud-score').textContent = game.score.toLocaleString();
+      document.getElementById('hud-combo').textContent = game.combo > 1 ? `x${game.combo}` : '';
+      const blitzEl = document.getElementById('hud-blitz-timer');
+      blitzEl.classList.toggle('hidden', game.mode !== 'blitz');
+      blitzEl.textContent = `${game.blitzSeconds}s`;
+
+      document.getElementById('hud-coins').textContent = saveData.coins.toLocaleString();
+      document.getElementById('hud-mission-text').textContent = game.mission
+        ? `${game.mission.text} (${Math.min(game.mission.progress, game.mission.target)}/${game.mission.target})`
+        : '🎯 Misión activa';
+      document.getElementById('hud-mission-sub').textContent = game.mission
+        ? `${game.mission.turnsLeft}t · +${game.mission.rewardCoins}🪙`
+        : '';
+      document.getElementById('hud-overdrive-label').textContent = game.overdriveTurns > 0
+        ? `x2 (${game.overdriveTurns}t)`
+        : `${game.overdriveCharge}%`;
+      document.getElementById('hud-overdrive-bar').style.width = `${game.overdriveTurns > 0 ? 100 : game.overdriveCharge}%`;
+      document.getElementById('hud-rotations').textContent = game.rotationsLeft;
+      document.getElementById('hud-magnet-count').textContent = saveData.inventory.magnet || 0;
+    }
+
+    function renderBoard(previewCells = null, validPreview = true) {
+      const grid = document.getElementById('board-grid');
+      grid.innerHTML = '';
+      const previewSet = new Set((previewCells || []).map((p) => `${p.r},${p.c}`));
+
+      for (let r = 0; r < 10; r++) {
+        for (let c = 0; c < 10; c++) {
+          const cell = game.board[r][c];
+          const el = document.createElement('div');
+          el.className = 'board-cell';
+          el.dataset.r = r;
+          el.dataset.c = c;
+
+          if (cell) {
+            el.style.background = cell.color;
+            el.style.boxShadow = 'inset 0 2px 0 rgba(255,255,255,0.35), inset 0 -2px 0 rgba(0,0,0,0.35)';
+            if (cell.armored > 0) {
+            el.style.border = '2px solid #e2e8f0';
+            el.textContent = '🛡️';
+          } else if (cell.special !== 'none') {
+            el.textContent = specialIcon(cell.special);
+          } else if (cell.coin) {
+            el.textContent = '🪙';
+          }
+          if (cell.justPlaced) {
+            el.classList.add('cell-drop');
+            cell.justPlaced = false;
+          }
+        }
+
+        if (previewSet.has(`${r},${c}`)) {
+            el.classList.add(validPreview ? 'preview-ok' : 'preview-bad');
+          }
+
+          grid.appendChild(el);
+        }
+      }
+    }
+
+    function buildPieceMiniGrid(piece, cellPx = 14) {
+      const wrap = document.createElement('div');
+      const cols = piece.shape[0].length;
+      wrap.style.display = 'grid';
+      wrap.style.gridTemplateColumns = `repeat(${cols}, ${cellPx}px)`;
+      wrap.style.gap = '2px';
+
+      for (let r = 0; r < piece.shape.length; r++) {
+        for (let c = 0; c < piece.shape[r].length; c++) {
+          const box = document.createElement('div');
+          box.style.width = `${cellPx}px`;
+          box.style.height = `${cellPx}px`;
+          box.style.borderRadius = '4px';
+          box.style.display = 'flex';
+          box.style.alignItems = 'center';
+          box.style.justifyContent = 'center';
+          box.style.fontSize = `${Math.max(9, cellPx - 3)}px`;
+
+          if (piece.shape[r][c]) {
+            box.style.background = piece.color;
+            box.style.boxShadow = 'inset 0 1px 0 rgba(255,255,255,0.4)';
+            if (r === 0 && c === 0 && piece.special !== 'none') {
+              box.textContent = specialIcon(piece.special);
+            } else if (piece.armored) {
+              box.textContent = '🛡️';
+            }
+          } else {
+            box.style.background = 'transparent';
+          }
+          wrap.appendChild(box);
+        }
+      }
+      return wrap;
+    }
+
+    function renderTray() {
+      const container = document.getElementById('tray-container');
+      container.innerHTML = '';
+
+      game.tray.forEach((piece, idx) => {
+        const slot = document.createElement('div');
+        slot.className = 'tray-slot' + (game.selectedTrayIdx === idx ? ' selected' : '');
+
+        if (piece) {
+          slot.appendChild(buildPieceMiniGrid(piece, 13));
+          slot.addEventListener('pointerdown', (e) => startPieceDrag(e, idx));
+        }
+
+        container.appendChild(slot);
+      });
+    }
+
+    function renderNextQueue() {
+      const queueEl = document.getElementById('next-queue');
+      queueEl.innerHTML = '';
+      game.nextQueue.forEach((p) => {
+        const dot = document.createElement('span');
+        dot.style.width = '10px';
+        dot.style.height = '10px';
+        dot.style.borderRadius = '3px';
+        dot.style.background = p.color;
+        dot.style.display = 'inline-block';
+        queueEl.appendChild(dot);
+      });
+    }
+
+    function renderAllGame() {
+      renderBoard();
+      renderTray();
+      renderNextQueue();
+      updateHud();
+    }
+
+    // Arrastre de piezas con puntero / tacto
+    function startPieceDrag(e, trayIdx) {
+      if (game.chainBusy) return;
+      const piece = game.tray[trayIdx];
+      if (!piece) return;
+      game.selectedTrayIdx = trayIdx;
+      renderTray();
+
+      const grid = document.getElementById('board-grid');
+      const boardCellPx = Math.max(16, Math.floor(grid.getBoundingClientRect().width / 10) - 3);
+
+      const floating = document.getElementById('floating-piece');
+      floating.innerHTML = '';
+      floating.appendChild(buildPieceMiniGrid(piece, boardCellPx));
+      floating.classList.remove('hidden');
+
+      dragState = { trayIdx, piece, hoverCell: null, boardCellPx };
+      updateDragPreview(e.clientX, e.clientY);
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+    }
+
+    function updateDragPreview(clientX, clientY) {
+      const grid = document.getElementById('board-grid');
+      const rect = grid.getBoundingClientRect();
+      const cellSize = rect.width / 10;
+      const rows = dragState.piece.shape.length;
+      const cols = dragState.piece.shape[0].length;
+
+      // Elevamos ligeramente la pieza sobre el dedo/cursor para verla bien sin taparla
+      const liftOffset = Math.min(cellSize * 1.35, 48);
+      const anchorX = clientX;
+      const anchorY = clientY - liftOffset;
+
+      const floating = document.getElementById('floating-piece');
+      floating.style.left = `${anchorX}px`;
+      floating.style.top = `${anchorY}px`;
+
+      const pieceWidth = cols * cellSize;
+      const pieceHeight = rows * cellSize;
+      const pieceLeft = anchorX - pieceWidth / 2;
+      const pieceTop = anchorY - pieceHeight / 2;
+
+      const c0 = Math.round((pieceLeft - rect.left) / cellSize);
+      const r0 = Math.round((pieceTop - rect.top) / cellSize);
+
+      const insideBoard =
+        pieceLeft + pieceWidth >= rect.left &&
+        pieceLeft <= rect.right &&
+        pieceTop + pieceHeight >= rect.top &&
+        pieceTop <= rect.bottom;
+
+      if (!insideBoard) {
+        dragState.hoverCell = null;
+        renderBoard();
+        return;
+      }
+
+      const cells = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (dragState.piece.shape[r][c]) {
+            cells.push({ r: r0 + r, c: c0 + c });
+          }
+        }
+      }
+
+      const valid = canPlacePiece(dragState.piece, r0, c0);
+      dragState.hoverCell = valid ? { r0, c0 } : null;
+      renderBoard(cells, valid);
+    }
+
+    function onPointerMove(e) {
+      if (!dragState) return;
+      updateDragPreview(e.clientX, e.clientY);
+    }
+
+    function onPointerUp() {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+
+      const floating = document.getElementById('floating-piece');
+      floating.classList.add('hidden');
+      floating.innerHTML = '';
+
+      if (dragState && dragState.hoverCell) {
+        placePieceAt(dragState.trayIdx, dragState.hoverCell.r0, dragState.hoverCell.c0);
+      } else {
+        renderBoard();
+      }
+      dragState = null;
+    }
+
+    // Modales
+    function openModal(title, htmlContent) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = htmlContent;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+    }
+
+    function openProfileModal() {
+      const avatars = ['😎', '🦊', '🐱', '🤖', '🐉', '👑', '⚡', '🚀'];
+      openModal('Perfil del Jugador', `
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs font-bold text-slate-300">Apodo</label>
+            <input id="input-player-name" type="text" maxlength="16" value="${escapeHtml(saveData.name)}" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-800 border border-white/15 text-white text-sm" />
+          </div>
+          <div>
+            <div class="text-xs font-bold text-slate-300 mb-1.5">Avatar</div>
+            <div class="grid grid-cols-4 gap-2">
+              ${avatars.map((av) => `
+                <button type="button" data-av="${av}" class="profile-av-btn py-2 rounded-xl border text-lg ${saveData.avatar === av ? 'bg-sky-500/25 border-sky-400' : 'bg-slate-800 border-white/10'}">${av}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="text-xs text-slate-400">Código de jugador: <span class="text-sky-300 font-bold">${saveData.code}</span></div>
+          <button id="btn-save-profile" type="button" class="w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-sm">Guardar Cambios</button>
+        </div>
+      `);
+
+      let chosenAvatar = saveData.avatar;
+      setTimeout(() => {
+        document.querySelectorAll('.profile-av-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            chosenAvatar = btn.dataset.av;
+            document.querySelectorAll('.profile-av-btn').forEach((b) => {
+              b.className = `profile-av-btn py-2 rounded-xl border text-lg ${b.dataset.av === chosenAvatar ? 'bg-sky-500/25 border-sky-400' : 'bg-slate-800 border-white/10'}`;
+            });
+          });
+        });
+        document.getElementById('btn-save-profile')?.addEventListener('click', () => {
+          const val = (document.getElementById('input-player-name')?.value || '').trim();
+          saveData.name = val || 'Jugador';
+          saveData.avatar = chosenAvatar;
+          persistSave();
+          renderMenu();
+          closeModal();
+          showToast('Perfil actualizado');
+        });
+      }, 20);
+    }
+
+    function openRankingModal() {
+      const addedFriends = FRIENDS_MOCK.filter((f) => saveData.friendCodes.includes(f.code));
+      const entries = [
+        { code: saveData.code, name: `${saveData.name} (Tú)`, avatar: saveData.avatar, score: saveData.bestScore },
+        ...addedFriends
+      ].sort((a, b) => b.score - a.score);
+
+      openModal('🏆 Ranking y Amigos', `
+        <div class="space-y-3">
+          <div class="space-y-1.5">
+            ${entries.map((e, idx) => `
+              <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/90 border border-white/10">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-extrabold text-amber-300 w-5">#${idx + 1}</span>
+                  <span>${e.avatar}</span>
+                  <div>
+                    <div class="text-xs font-bold text-white">${escapeHtml(e.name)}</div>
+                    <div class="text-[10px] text-slate-400">${e.code}</div>
+                  </div>
+                </div>
+                <div class="text-xs font-extrabold text-sky-300">${e.score.toLocaleString()} pts</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="pt-2 border-t border-white/10">
+            <div class="text-xs font-bold text-slate-300 mb-1.5">Agregar amigo por código (ej: BP-9104)</div>
+            <div class="flex gap-2">
+              <input id="input-friend-code" type="text" placeholder="BP-9104" class="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-white/15 text-xs text-white uppercase" />
+              <button id="btn-add-friend" type="button" class="px-3 py-2 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-xs">Añadir</button>
+            </div>
+          </div>
+        </div>
+      `);
+
+      setTimeout(() => {
+        document.getElementById('btn-add-friend')?.addEventListener('click', () => {
+          const code = (document.getElementById('input-friend-code')?.value || '').trim().toUpperCase();
+          if (!code) return;
+          if (!saveData.friendCodes.includes(code)) {
+            saveData.friendCodes.push(code);
+            persistSave();
+            showToast(`Amigo ${code} agregado`);
+          }
+          openRankingModal();
+        });
+      }, 20);
+    }
+
+    function openWorldPathModal() {
+      const friends = FRIENDS_MOCK.filter((f) => saveData.friendCodes.includes(f.code));
+      openModal('Camino de Mundos', `
+        <div class="space-y-2">
+          ${WORLDS.map((w) => {
+            const unlocked = w.id <= saveData.unlockedWorld;
+            const myHere = getWorldByScore(saveData.bestScore).id === w.id;
+            const hereFriends = friends.filter((f) => getWorldByScore(f.score).id === w.id);
+            return `
+              <div class="p-2.5 rounded-2xl border ${unlocked ? 'bg-slate-800/90 border-sky-400/35' : 'bg-slate-900/60 border-white/10 opacity-65'}">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="text-lg">${w.icon}</span>
+                    <div>
+                      <div class="text-xs font-extrabold text-white">${w.id}. ${w.name}</div>
+                      <div class="text-[10px] text-slate-400">${w.min.toLocaleString()} – ${w.max.toLocaleString()} pts · x${w.mult}</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    ${myHere ? '<span class="px-2 py-0.5 rounded-lg bg-sky-500 text-slate-950 text-[10px] font-extrabold">Vos</span>' : ''}
+                    ${hereFriends.map((fr) => `<span class="px-1.5 py-0.5 rounded-lg bg-amber-400/20 border border-amber-300/40 text-[10px]">${fr.avatar} ${fr.name}</span>`).join('')}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `);
+    }
+
+    function openWorldsModal() {
+      const allDone = saveData.unlockedWorld >= 10;
+      openModal('🌍 Mundos y Ambientaciones', `
+        <div class="space-y-2.5">
+          <div class="text-xs text-slate-300 bg-slate-800/80 p-2.5 rounded-xl border border-white/10">
+            Los mundos se desbloquean avanzando en las partidas. ${allDone ? '¡Completaste los 10 mundos y podés elegir cualquier ambientación!' : 'Al completar los 10 mundos podrás seleccionar ambientación libremente.'}
+          </div>
+          ${WORLDS.map((w) => {
+            const unlocked = w.id <= saveData.unlockedWorld;
+            const selected = saveData.selectedSkinWorld === w.id;
+            return `
+              <div class="flex items-center justify-between p-2.5 rounded-2xl bg-slate-800/85 border border-white/10">
+                <div class="flex items-center gap-2">
+                  <span class="text-lg">${w.icon}</span>
+                  <div>
+                    <div class="text-xs font-extrabold text-white">${w.id}. ${w.name}</div>
+                    <div class="text-[10px] text-slate-400">${unlocked ? 'Desbloqueado' : `Requiere ${w.min.toLocaleString()} pts`}</div>
+                  </div>
+                </div>
+                ${allDone && unlocked ? `
+                  <button type="button" data-skin="${w.id}" class="select-skin-btn px-2.5 py-1 rounded-xl text-xs font-extrabold ${selected ? 'bg-emerald-400 text-slate-950' : 'bg-sky-500 text-slate-950'}">
+                    ${selected ? 'Activa' : 'Usar'}
+                  </button>
+                ` : `<span class="text-xs font-bold text-slate-400">${unlocked ? '✓' : '🔒'}</span>`}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `);
+
+      setTimeout(() => {
+        document.querySelectorAll('.select-skin-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            saveData.selectedSkinWorld = Number(btn.dataset.skin);
+            persistSave();
+            renderMenu();
+            openWorldsModal();
+          });
+        });
+      }, 20);
+    }
+
+    function openShopModal() {
+      openModal('🛒 Tienda de Comodines', `
+        <div class="space-y-2.5">
+          <div class="text-xs text-amber-300 font-extrabold">Saldo actual: 🪙 ${saveData.coins.toLocaleString()}</div>
+          ${SHOP_ITEMS.map((item) => {
+            const stock = saveData.inventory[item.id] || 0;
+            const full = stock >= item.maxStock;
+            const canAfford = saveData.coins >= item.price && !full;
+            return `
+              <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-800/90 border border-white/10">
+                <div>
+                  <div class="text-xs font-extrabold text-white">${item.icon} ${item.name} <span class="text-slate-400 font-semibold">(${stock}/${item.maxStock})</span></div>
+                  <div class="text-[11px] text-slate-400">${item.desc}</div>
+                </div>
+                <button type="button" data-buy="${item.id}" ${canAfford ? '' : 'disabled'} class="buy-item-btn px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 ${canAfford ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-400 cursor-not-allowed'}">
+                  ${full ? 'Lleno' : `${item.price} 🪙`}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `);
+
+      setTimeout(() => {
+        document.querySelectorAll('.buy-item-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.buy;
+            const item = SHOP_ITEMS.find((x) => x.id === id);
+            const stock = saveData.inventory[id] || 0;
+            if (!item || stock >= item.maxStock || saveData.coins < item.price) return;
+            saveData.coins -= item.price;
+            saveData.inventory[id] = stock + 1;
+            playTone(580, 0.08, 'triangle');
+            persistSave();
+            renderMenu();
+            updateHud();
+            openShopModal();
+          });
+        });
+      }, 20);
+    }
+
+    function openChallengesModal() {
+      openModal('🎯 Retos Activos', `
+        <div class="space-y-2.5">
+          ${saveData.challenges.map((ch) => {
+            const pct = Math.max(0, Math.min(100, (ch.progress / ch.target) * 100));
+            const done = ch.progress >= ch.target;
+            return `
+              <div class="p-3 rounded-2xl bg-slate-800/90 border border-white/10 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-xs font-extrabold text-white">${escapeHtml(ch.title)}</div>
+                  <div class="text-xs font-extrabold text-amber-300 shrink-0">+${ch.reward} 🪙</div>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden">
+                  <div class="h-full bg-gradient-to-r from-emerald-400 to-sky-400" style="width: ${pct}%;"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="text-slate-400">${Math.min(ch.progress, ch.target).toLocaleString()} / ${ch.target.toLocaleString()}</span>
+                  ${ch.claimed
+                    ? '<span class="text-emerald-300 font-bold">Reclamado ✓</span>'
+                    : done
+                      ? `<button type="button" data-claim="${ch.id}" class="claim-ch-btn px-2.5 py-1 rounded-xl bg-emerald-400 text-slate-950 font-extrabold text-xs">Reclamar</button>`
+                      : '<span class="text-slate-400">En progreso</span>'}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `);
+
+      setTimeout(() => {
+        document.querySelectorAll('.claim-ch-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const ch = saveData.challenges.find((item) => item.id === btn.dataset.claim);
+            if (!ch || ch.claimed || ch.progress < ch.target) return;
+            ch.claimed = true;
+            saveData.coins += ch.reward;
+            playTone(660, 0.1, 'triangle');
+            persistSave();
+            renderMenu();
+            updateHud();
+            openChallengesModal();
+          });
+        });
+      }, 20);
+    }
+
+    function delay(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const el = document.getElementById('toast-banner');
+      if (!el) return;
+      el.textContent = message;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 1700);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Partículas ambientales y ráfagas de explosión
+    const canvas = document.getElementById('particles-canvas');
+    const ctx = canvas.getContext('2d');
+    const dots = Array.from({ length: 24 }, () => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      r: 1.5 + Math.random() * 2.5,
+      vy: 0.2 + Math.random() * 0.5,
+      a: 0.15 + Math.random() * 0.25
+    }));
+    const sparks = [];
+
+    function spawnCellSparks(r, c, color) {
+      const cellEl = document.querySelector(`.board-cell[data-r="${r}"][data-c="${c}"]`);
+      if (!cellEl) return;
+      const rect = cellEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.5;
+        const speed = 1.6 + Math.random() * 2.8;
+        sparks.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.8,
+          r: 2 + Math.random() * 2.5,
+          life: 1,
+          color: color || '#38bdf8'
+        });
+      }
+    }
+
+    function triggerBlastAnimation(items) {
+      for (const item of items) {
+        const cell = game.board[item.r]?.[item.c];
+        const cellEl = document.querySelector(`.board-cell[data-r="${item.r}"][data-c="${item.c}"]`);
+        if (cellEl && cell) {
+          cellEl.classList.add('cell-blast');
+        }
+        if (cell) {
+          spawnCellSparks(item.r, item.c, cell.color);
+        }
+      }
+    }
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    function loopParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#38bdf8';
+      for (const d of dots) {
+        d.y -= d.vy;
+        if (d.y < -10) {
+          d.y = canvas.height + 10;
+          d.x = Math.random() * canvas.width;
+        }
+        ctx.globalAlpha = d.a;
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.x += s.vx;
+        s.y += s.vy;
+        s.vy += 0.12;
+        s.life -= 0.045;
+        if (s.life <= 0) {
+          sparks.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.max(0, s.life);
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(loopParticles);
+    }
+
+    function toggleSound() {
+      saveData.soundEnabled = !saveData.soundEnabled;
+      persistSave();
+      renderMenu();
+    }
+
+    function bindEvents() {
+      document.getElementById('btn-open-profile')?.addEventListener('click', openProfileModal);
+      document.getElementById('btn-open-ranking')?.addEventListener('click', openRankingModal);
+      document.getElementById('btn-world-path')?.addEventListener('click', openWorldPathModal);
+      document.getElementById('btn-open-worlds')?.addEventListener('click', openWorldsModal);
+      document.getElementById('btn-open-shop')?.addEventListener('click', openShopModal);
+      document.getElementById('btn-open-challenges')?.addEventListener('click', openChallengesModal);
+      document.getElementById('btn-close-modal')?.addEventListener('click', closeModal);
+      document.getElementById('modal-backdrop')?.addEventListener('click', (e) => {
+        if (e.target.id === 'modal-backdrop') closeModal();
+      });
+
+      document.getElementById('btn-play-classic')?.addEventListener('click', () => startNewGame('classic', true));
+      document.getElementById('btn-play-blitz')?.addEventListener('click', () => startNewGame('blitz', false));
+      document.getElementById('btn-back-menu')?.addEventListener('click', () => {
+        clearInterval(blitzInterval);
+        game.active = false;
+        saveSnapshot();
+        showScreen('menu');
+        renderMenu();
+      });
+
+      document.getElementById('btn-rotate-piece')?.addEventListener('click', rotateSelectedPiece);
+      document.getElementById('btn-use-magnet')?.addEventListener('click', useMagnetTool);
+      document.getElementById('btn-toggle-sound-menu')?.addEventListener('click', toggleSound);
+      document.getElementById('btn-toggle-sound-game')?.addEventListener('click', toggleSound);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('DOMContentLoaded', () => {
+      resizeCanvas();
+      bindEvents();
+      renderMenu();
+      loopParticles();
+    });
+  </script>
+</body>
+</html>
